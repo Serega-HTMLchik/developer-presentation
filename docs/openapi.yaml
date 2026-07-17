@@ -1,0 +1,323 @@
+openapi: 3.1.0
+info:
+  title: Developer Presentation Contact API
+  version: 1.0.0
+  description: REST API for contact form submissions, AI analysis, email notifications, request logging, and contact metrics.
+servers:
+  - url: http://localhost
+    description: Local application URL
+tags:
+  - name: Contact
+    description: Contact form submission
+  - name: Metrics
+    description: Contact request statistics
+paths:
+  /api/contact:
+    post:
+      tags:
+        - Contact
+      summary: Submit a contact form request
+      description: >
+        Validates and stores the contact request, analyzes the comment with DeepSeek when configured,
+        sends an owner notification and a copy to the user. If AI is unavailable, the request still
+        succeeds with fallback analysis. Rate limiting is applied per client IP.
+      operationId: submitContactRequest
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ContactRequest'
+            examples:
+              default:
+                value:
+                  name: Сергей
+                  phone: '+7 999 123 45 67'
+                  email: client@example.com
+                  comment: Нужен сайт-портфолио с формой обратной связи и базовой аналитикой.
+      responses:
+        '201':
+          description: Contact request accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContactCreatedResponse'
+              examples:
+                aiAvailable:
+                  value:
+                    message: Обращение принято.
+                    data:
+                      id: 12
+                      sentiment: neutral
+                      category: website
+                      auto_reply: Сергей, спасибо за обращение. Я получил сообщение и свяжусь с вами после изучения деталей.
+                      ai_available: true
+                aiFallback:
+                  value:
+                    message: Обращение принято.
+                    data:
+                      id: 13
+                      sentiment: neutral
+                      category: other
+                      auto_reply: Сергей, спасибо за обращение. Я получил сообщение и свяжусь с вами после изучения деталей.
+                      ai_available: false
+        '422':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationErrorResponse'
+              examples:
+                validationError:
+                  value:
+                    message: Комментарий должен содержать минимум 10 символов.
+                    errors:
+                      comment:
+                        - Комментарий должен содержать минимум 10 символов.
+        '429':
+          description: Too many requests from the same IP address
+          headers:
+            Retry-After:
+              description: Seconds until another request is allowed
+              schema:
+                type: integer
+                example: 42
+            X-RateLimit-Reset:
+              description: Unix timestamp when the current limit resets
+              schema:
+                type: integer
+                example: 1784289600
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                throttled:
+                  value:
+                    message: Слишком много запросов. Попробуйте позже.
+        '500':
+          description: Internal processing error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                serverError:
+                  value:
+                    message: Не удалось обработать обращение.
+        '502':
+          description: Contact request was stored, but email notification delivery failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                emailFailed:
+                  value:
+                    message: Обращение сохранено, но email-уведомление не отправлено.
+  /api/metrics:
+    get:
+      tags:
+        - Metrics
+      summary: Get contact request metrics
+      description: Returns aggregate statistics and the latest contact requests.
+      operationId: getContactMetrics
+      responses:
+        '200':
+          description: Contact metrics
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MetricsResponse'
+              examples:
+                default:
+                  value:
+                    data:
+                      total: 25
+                      today: 3
+                      ai_unavailable: 2
+                      by_category:
+                        website: 12
+                        support: 4
+                        other: 9
+                      by_sentiment:
+                        positive: 8
+                        neutral: 15
+                        negative: 2
+                      latest:
+                        - id: 25
+                          name: Сергей
+                          email: client@example.com
+                          category: website
+                          sentiment: neutral
+                          ai_available: true
+                          created_at: '2026-07-17T08:30:00.000000Z'
+components:
+  schemas:
+    ContactRequest:
+      type: object
+      required:
+        - name
+        - phone
+        - email
+        - comment
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 120
+          example: Сергей
+        phone:
+          type: string
+          description: Russian phone number. Legacy field name `tel` is also accepted by the backend.
+          example: '+7 999 123 45 67'
+        email:
+          type: string
+          format: email
+          maxLength: 190
+          example: client@example.com
+        comment:
+          type: string
+          minLength: 10
+          maxLength: 5000
+          description: Contact request text. Legacy field name `message` is also accepted by the backend.
+          example: Нужен сайт-портфолио с формой обратной связи и базовой аналитикой.
+    ContactCreatedResponse:
+      type: object
+      required:
+        - message
+        - data
+      properties:
+        message:
+          type: string
+          example: Обращение принято.
+        data:
+          type: object
+          required:
+            - id
+            - sentiment
+            - category
+            - auto_reply
+            - ai_available
+          properties:
+            id:
+              type: integer
+              example: 12
+            sentiment:
+              type: string
+              enum:
+                - positive
+                - neutral
+                - negative
+              example: neutral
+            category:
+              type: string
+              enum:
+                - website
+                - app
+                - support
+                - pricing
+                - partnership
+                - other
+              example: website
+            auto_reply:
+              type: string
+              example: Сергей, спасибо за обращение. Я получил сообщение и свяжусь с вами после изучения деталей.
+            ai_available:
+              type: boolean
+              example: true
+    MetricsResponse:
+      type: object
+      required:
+        - data
+      properties:
+        data:
+          type: object
+          required:
+            - total
+            - today
+            - ai_unavailable
+            - by_category
+            - by_sentiment
+            - latest
+          properties:
+            total:
+              type: integer
+              example: 25
+            today:
+              type: integer
+              example: 3
+            ai_unavailable:
+              type: integer
+              example: 2
+            by_category:
+              type: object
+              additionalProperties:
+                type: integer
+              example:
+                website: 12
+                other: 9
+            by_sentiment:
+              type: object
+              additionalProperties:
+                type: integer
+              example:
+                positive: 8
+                neutral: 15
+                negative: 2
+            latest:
+              type: array
+              items:
+                $ref: '#/components/schemas/MetricsLatestContact'
+    MetricsLatestContact:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 25
+        name:
+          type: string
+          example: Сергей
+        email:
+          type: string
+          format: email
+          example: client@example.com
+        category:
+          type: string
+          example: website
+        sentiment:
+          type: string
+          example: neutral
+        ai_available:
+          type: boolean
+          example: true
+        created_at:
+          type: string
+          format: date-time
+          example: '2026-07-17T08:30:00.000000Z'
+    ValidationErrorResponse:
+      type: object
+      required:
+        - message
+        - errors
+      properties:
+        message:
+          type: string
+          example: Комментарий должен содержать минимум 10 символов.
+        errors:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
+          example:
+            comment:
+              - Комментарий должен содержать минимум 10 символов.
+    ErrorResponse:
+      type: object
+      required:
+        - message
+      properties:
+        message:
+          type: string
+          example: Не удалось обработать обращение.

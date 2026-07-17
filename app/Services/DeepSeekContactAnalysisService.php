@@ -21,7 +21,7 @@ class DeepSeekContactAnalysisService
             $response = Http::timeout((int) config('contact.deepseek.timeout', 12))
                 ->withToken($apiKey)
                 ->acceptJson()
-                ->post(config('contact.deepseek.base_url').'/chat/completions', [
+                ->post(config('contact.deepseek.base_url') . '/chat/completions', [
                     'model' => config('contact.deepseek.model', 'deepseek-v4-flash'),
                     'messages' => $this->messages($contact),
                     'thinking' => ['type' => config('contact.deepseek.thinking') ? 'enabled' : 'disabled'],
@@ -38,14 +38,14 @@ class DeepSeekContactAnalysisService
 
                 return $fallback + [
                     'ai_available' => false,
-                    'ai_error' => 'DeepSeek responded with HTTP '.$response->status().'.',
+                    'ai_error' => 'DeepSeek responded with HTTP ' . $response->status() . '.',
                 ];
             }
 
             $content = data_get($response->json(), 'choices.0.message.content');
             $decoded = is_string($content) ? json_decode($content, true) : null;
 
-            if (! is_array($decoded)) {
+            if (!is_array($decoded)) {
                 return $fallback + ['ai_available' => false, 'ai_error' => 'DeepSeek returned invalid JSON.'];
             }
 
