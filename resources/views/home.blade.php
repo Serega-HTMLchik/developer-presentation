@@ -418,8 +418,7 @@
                     </div>
                 </div>
 
-                <form class="reveal bg-white rounded-3xl p-8 shadow-soft border border-ink/5"
-                    onsubmit="event.preventDefault(); alert('Форма в демо-режиме. Используйте email или Telegram.');">
+                <form id="contact-form" class="reveal bg-white rounded-3xl p-8 shadow-soft border border-ink/5">
                     <div class="space-y-5">
                         <div>
                             <label for="name" class="block text-sm font-medium text-ink mb-1.5">Имя</label>
@@ -428,21 +427,27 @@
                                 class="w-full px-4 py-3 rounded-xl bg-cream border border-ink/10 text-ink placeholder:text-slate/60 focus:outline-none focus:border-mint focus:ring-2 focus:ring-mint/20 transition-all" />
                         </div>
                         <div>
-                            <label for="email" class="block text-sm font-medium text-ink mb-1.5">Email или
-                                Telegram</label>
-                            <input type="text" id="email" name="email" required
+                            <label for="phone" class="block text-sm font-medium text-ink mb-1.5">Телефон</label>
+                            <input type="tel" id="phone" name="phone" required
+                                placeholder="+7 (777) 777 77 77"
+                                class="w-full px-4 py-3 rounded-xl bg-cream border border-ink/10 text-ink placeholder:text-slate/60 focus:outline-none focus:border-mint focus:ring-2 focus:ring-mint/20 transition-all" />
+                        </div>
+                        <div>
+                            <label for="email" class="block text-sm font-medium text-ink mb-1.5">Email</label>
+                            <input type="email" id="email" name="email" required
                                 placeholder="Для связи с вами"
                                 class="w-full px-4 py-3 rounded-xl bg-cream border border-ink/10 text-ink placeholder:text-slate/60 focus:outline-none focus:border-mint focus:ring-2 focus:ring-mint/20 transition-all" />
                         </div>
                         <div>
-                            <label for="message" class="block text-sm font-medium text-ink mb-1.5">О проекте</label>
-                            <textarea id="message" name="message" rows="4" required placeholder="Кратко опишите задачу"
+                            <label for="comment" class="block text-sm font-medium text-ink mb-1.5">О проекте</label>
+                            <textarea id="comment" name="comment" rows="4" required placeholder="Кратко опишите задачу"
                                 class="w-full px-4 py-3 rounded-xl bg-cream border border-ink/10 text-ink placeholder:text-slate/60 focus:outline-none focus:border-mint focus:ring-2 focus:ring-mint/20 transition-all resize-none"></textarea>
                         </div>
                         <button type="submit"
                             class="w-full inline-flex items-center justify-center px-7 py-3.5 rounded-xl bg-ink text-cream font-bold hover:bg-ink/90 transition-colors">
                             Отправить сообщение
                         </button>
+                        <p id="contact-form-status" class="hidden text-sm leading-6"></p>
                     </div>
                 </form>
             </div>
@@ -489,6 +494,49 @@
         });
 
         document.querySelectorAll('.reveal').forEach(el => observer.observe(el));
+
+        const contactForm = document.getElementById('contact-form');
+        const contactFormStatus = document.getElementById('contact-form-status');
+
+        contactForm.addEventListener('submit', async (event) => {
+            event.preventDefault();
+
+            const submitButton = contactForm.querySelector('button[type="submit"]');
+            const payload = Object.fromEntries(new FormData(contactForm).entries());
+
+            submitButton.disabled = true;
+            submitButton.textContent = 'Отправка...';
+            contactFormStatus.className = 'text-sm leading-6 text-slate';
+            contactFormStatus.textContent = 'Отправляем сообщение';
+
+            try {
+                const response = await fetch('/api/contact', {
+                    method: 'POST',
+                    headers: {
+                        'Accept': 'application/json',
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify(payload),
+                });
+
+                const result = await response.json();
+
+                if (!response.ok) {
+                    const validationErrors = result.errors ? Object.values(result.errors).flat().join(' ') : null;
+                    throw new Error(validationErrors || result.message || 'Не удалось отправить сообщение.');
+                }
+
+                contactForm.reset();
+                contactFormStatus.className = 'text-sm leading-6 text-mint';
+                contactFormStatus.textContent = result.data?.auto_reply || result.message;
+            } catch (error) {
+                contactFormStatus.className = 'text-sm leading-6 text-red-600';
+                contactFormStatus.textContent = error.message;
+            } finally {
+                submitButton.disabled = false;
+                submitButton.textContent = 'Отправить сообщение';
+            }
+        });
     </script>
 </body>
 

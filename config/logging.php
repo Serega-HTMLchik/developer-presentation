@@ -65,6 +65,14 @@ return [
             'replace_placeholders' => true,
         ],
 
+        'contact_requests' => [
+            'driver' => 'daily',
+            'path' => storage_path('logs/contact-requests.log'),
+            'level' => env('CONTACT_LOG_LEVEL', 'info'),
+            'days' => env('CONTACT_LOG_DAYS', 30),
+            'replace_placeholders' => true,
+        ],
+
         'daily' => [
             'driver' => 'daily',
             'path' => storage_path('logs/laravel.log'),
